@@ -235,7 +235,7 @@ function planSVG(mine, opts = {}){
   s += `<path d="M98 1005 V210 H765 V718 M207 210 V718 H310 M420 718 H765" fill="none" stroke="${wall}" stroke-width="10" stroke-linejoin="miter"/>`;
   s += `<path d="M98 1005 H765 V718" fill="none" stroke="#9aa7b3" stroke-width="4"/>`;
   // the closed partition opposite spot 7
-  s += `<line x1="207" y1="388" x2="207" y2="534" stroke="#b4541a" stroke-width="14"/>`;
+  s += `<line x1="207" y1="388" x2="207" y2="534" stroke="${wall}" stroke-width="10"/>`;
   // entrance
   s += `<rect x="312" y="711" width="106" height="14" fill="#ffffff" stroke="#8a96a1" stroke-dasharray="5 4"/>`;
   s += `<text x="365" y="745" font-size="14" fill="#5d6b78" text-anchor="middle">مدخل</text>`;
