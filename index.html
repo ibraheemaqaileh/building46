@@ -36,6 +36,10 @@
   .spotinfo{margin-top:10px;background:#eaf3f7;border-radius:10px;padding:10px 12px;font-size:1rem;min-height:3.2em}
   .autosend{border-radius:10px;padding:12px 14px;margin:6px 0 10px;font-weight:700;font-size:1.02rem}
   .autosend:empty{display:none}
+  .doctype{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .doctype label{flex:1 1 140px;display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;font-weight:700;min-height:48px}
+  .doctype label:has(input:checked){border-color:var(--brand);background:#eaf3f7}
+  .doctype input{width:20px;height:20px;accent-color:var(--brand)}
   .autosend.wait{background:#eaf3f7;color:#16455f}
   .autosend.ok{background:#e3f4ea;color:#1b6b3d}
   .autosend.bad{background:#fdecea;color:#a3261b}
@@ -113,12 +117,17 @@
   <!-- 3: name + ID -->
   <section data-step="3" class="hidden">
     <div class="card">
-      <h2>الاسم وصورة الهوية</h2>
-      <p class="hint">الصورة تبقى على هاتفك، وتظهر فقط داخل الورقة الموقّعة التي ترسلها أنت.</p>
-      <label class="fld" for="fullname">الاسم الكامل (كما في الهوية)</label>
+      <h2>الاسم وإثبات الشخصية</h2>
+      <p class="hint">الصورة لا تُنشر في أي مكان، وتُرسل فقط داخل الورقة الموقّعة إلى منظّم التوزيع.</p>
+      <label class="fld" for="fullname">الاسم الكامل (كما في الهوية أو جواز السفر)</label>
       <input type="text" id="fullname" autocomplete="name">
       <div style="height:14px"></div>
-      <label class="fld">صورة الهوية الشخصية (الوجه الأمامي)</label>
+      <label class="fld">نوع الوثيقة</label>
+      <div class="doctype" role="radiogroup">
+        <label><input type="radio" name="doctype" id="dt-id" value="id" checked> الهوية الشخصية</label>
+        <label><input type="radio" name="doctype" id="dt-pp" value="pp"> جواز السفر</label>
+      </div>
+      <label class="fld" id="doclabel">صورة الهوية الشخصية (الوجه الأمامي)</label>
       <label class="upload" for="idfile">
         <span>📷 التقط صورة أو اختر من المعرض</span>
         <small>يجب أن يكون الاسم والصورة واضحين</small>
@@ -321,6 +330,14 @@ function renderSpots(){
   $('notes').innerHTML = NOTES.map(n => '• ' + n).join('<br>');
 }
 
+// ID card or passport
+const isPassport = () => $('dt-pp').checked;
+const docName = () => isPassport() ? 'صورة جواز السفر' : 'صورة الهوية';
+document.querySelectorAll('input[name="doctype"]').forEach(r => r.addEventListener('change', () => {
+  $('doclabel').textContent = isPassport() ? 'صورة جواز السفر (صفحة البيانات والصورة)' : 'صورة الهوية الشخصية (الوجه الأمامي)';
+  $('err').textContent = '';
+}));
+
 // ID photo: shrink to 1400px JPEG
 $('idfile').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -437,7 +454,7 @@ async function buildSheet(){
     }
     const idW = inner - sigW - 50, idMaxH = 420;
     const ik = Math.min(idW / idImg.width, idMaxH / idImg.height), iw = idImg.width * ik, ih = idImg.height * ik;
-    y = boxTop + 30; T('صورة الهوية', 24, 700, '#5d6b78', M + idW, 'right');
+    y = boxTop + 30; T(docName(), 24, 700, '#5d6b78', M + idW, 'right');
     if (real) { ctx.drawImage(idImg, M + idW - iw, boxTop + 45, iw, ih); ctx.strokeStyle = '#dfe4ea'; ctx.lineWidth = 2; ctx.strokeRect(M + idW - iw, boxTop + 45, iw, ih); }
     y = boxTop + 45 + Math.max(ih, sigH) + 50;
     if (real) { ctx.fillStyle = '#dfe4ea'; ctx.fillRect(M, y - 30, inner, 1); }
@@ -527,11 +544,11 @@ $('download').addEventListener('click', () => {
 });
 
 // ---------- navigation ----------
-const LABELS = ['اختيار الشقة', 'المخطط والتوزيع', 'الاسم والهوية', 'الإقرار والتوقيع', 'الإرسال'];
+const LABELS = ['اختيار الشقة', 'المخطط والتوزيع', 'الاسم وإثبات الشخصية', 'الإقرار والتوقيع', 'الإرسال'];
 function check(){
   if (step === 1 && !chosen) return 'اختر شقتك أولاً.';
   if (step === 3 && $('fullname').value.trim().length < 5) return 'اكتب اسمك الكامل.';
-  if (step === 3 && !idDataUrl) return 'أرفق صورة الهوية.';
+  if (step === 3 && !idDataUrl) return 'أرفق ' + docName() + '.';
   if (step === 4 && !sigDirty) return 'وقّع داخل المربع.';
   if (step === 4 && !$('agree').checked) return 'ضع إشارة على الموافقة.';
   return '';
