@@ -600,7 +600,7 @@ show(1);
       document.querySelectorAll('.apt').forEach(b => {
         const tag = b.querySelector('.tag'), r = RESIDENTS.find(x => x.id === b.dataset.id);
         tag.classList.toggle('signed', !!SIGNED[r.id]);
-        tag.textContent = SIGNED[r.id] ? '✓ وقّع ' + SIGNED[r.id] : (r.tag || ('موقف ' + r.spots.join(' و ')));
+        tag.textContent = SIGNED[r.id] ? '✓ وقّع' : (r.tag || ('موقف ' + r.spots.join(' و ')));
       });
       if (window.redrawFacade) redrawFacade();
     } catch (e) { /* no list: the page works as before */ }
@@ -636,7 +636,7 @@ show(1);
     let s = `<g class="${id ? 'fl' : ''}" data-rid="${id || ''}">`;
     s += `<rect x="${x + 3}" y="${y + 3}" width="${LW - 6}" height="${FH - 6}" rx="4" fill="${fill}" stroke="${on ? '#b8860b' : '#8f9aa4'}" stroke-width="${on ? 3 : 1.4}"/>`;
     const sg = id && SIGNED[id];
-    if (sg) badges += `<g><rect x="${x + LW / 2 - 48}" y="${y + 8}" width="96" height="21" rx="10.5" fill="#1d8a5b"/><text x="${x + LW / 2}" y="${y + 23}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff">✓ وقّع ${sg}</text></g>`;
+    if (sg) badges += `<g><rect x="${x + LW / 2 - 34}" y="${y + 8}" width="68" height="21" rx="10.5" fill="#1d8a5b"/><text x="${x + LW / 2}" y="${y + 23}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff">✓ وقّع</text></g>`;
     else for (const k of [0.18, 0.62]) s += `<rect x="${x + LW * k}" y="${y + 10}" width="${LW * 0.2}" height="16" rx="2" fill="${id ? '#8fb0c6' : '#c2c8ce'}" opacity=".7"/>`;
     if (id) {
       s += `<text x="${x + LW / 2}" y="${y + 46}" text-anchor="middle" font-size="18" font-weight="800" fill="#14212e">${esc(who(id))}</text>`;
