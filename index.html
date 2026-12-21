@@ -75,6 +75,8 @@
   .facade{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:0 auto 12px;background:#dceaf4;max-width:520px}
   .facade svg{display:block;width:100%;height:auto}
   .facade .fl{cursor:pointer}
+  .signcount{background:#e3f4ea;color:#1b6b3d;border-radius:10px;padding:10px 12px;font-weight:800;margin:0 auto 12px;max-width:520px;text-align:center}
+  .apt .tag.signed{background:#e3f4ea;color:#1b6b3d}
   .b3pick{background:#fff4d6;border:1.5px solid #e3b23c;border-radius:10px;padding:10px 12px;font-weight:700;margin:0 0 12px}
 </style>
 </head>
@@ -93,6 +95,7 @@
     <div class="card">
       <h2>اختر شقتك</h2>
       <p class="hint">اضغط على شقتك في واجهة العمارة أو من القائمة تحتها، ثم «التالي».</p>
+      <div class="signcount hidden" id="signcount"></div>
       <div class="facade" id="facade"></div>
       <p class="b3pick hidden" id="b3pick"></p>
       <div class="apts" id="apts"></div>
@@ -224,6 +227,7 @@ function declarationText(r, name) {
 /* ====================================================== */
 
 const $ = id => document.getElementById(id);
+const SIGNED = {};   // resident id -> date signed (d/m), read from the organiser's Google folder: names and dates only
 let step = 1, chosen = null, idDataUrl = null, sigDirty = false, sheetBlob = null, mapImg = null;
 
 // ---------- the parking plan, drawn (follows the approved plan; north is up) ----------
@@ -497,10 +501,11 @@ async function autoSend(){
   box.className = 'autosend wait'; box.textContent = 'جارٍ إرسال الورقة الموقّعة إلى ' + ORGANISER_NAME + '…';
   try {
     const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(sheetBlob); });
-    const r = await fetch(SEND_URL, { method: 'POST', body: JSON.stringify({ name: $('fullname').value.trim() || chosen.name, apt: chosen.apt, pdf: b64 }) });
+    const r = await fetch(SEND_URL, { method: 'POST', body: JSON.stringify({ rid: chosen.id, name: $('fullname').value.trim() || chosen.name, apt: chosen.apt, pdf: b64 }) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || 'failed');
     sentOk = true;
+    if (window.loadSigned) loadSigned();
     box.className = 'autosend ok'; box.textContent = '✓ تم إرسال الورقة الموقّعة إلى ' + ORGANISER_NAME + '. شكراً لك، لا حاجة لأي خطوة أخرى.';
   } catch (e) {
     box.className = 'autosend bad';
@@ -567,6 +572,40 @@ async function show(n){
 $('next').addEventListener('click', () => { const m = check(); if (m) { $('err').textContent = m; return; } show(step + 1); });
 $('prev').addEventListener('click', () => { if (step > 1) show(step - 1); });
 show(1);
+
+// who has signed: shows a tick on their flat and in the list (no signatures or ID pictures)
+{
+  const norm = s => String(s).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').split(/\s+/).filter(Boolean);
+  // an older sheet has no flat code: match it by the resident's first and last name inside the typed name
+  const byName = typed => {
+    const w = norm(typed);
+    return RESIDENTS.find(r => { const n = norm(r.name); return w.includes(n[0]) && w.includes(n[n.length - 1]); });
+  };
+  window.loadSigned = async function(){
+    if (!SEND_URL) return;
+    try {
+      const j = await (await fetch(SEND_URL)).json();
+      if (!j.ok || !Array.isArray(j.list)) return;
+      for (const k in SIGNED) delete SIGNED[k];
+      const first = {};
+      for (const it of j.list) {
+        const r = RESIDENTS.find(x => x.id === it.rid) || byName(it.name);
+        const at = new Date(it.at);
+        if (r && !isNaN(at) && (!first[r.id] || at < first[r.id])) first[r.id] = at;
+      }
+      for (const id in first) SIGNED[id] = first[id].getDate() + '/' + (first[id].getMonth() + 1);
+      const n = Object.keys(SIGNED).length;
+      $('signcount').textContent = `✓ وقّع ${n} من ${RESIDENTS.length}`;
+      $('signcount').classList.toggle('hidden', n === 0);
+      document.querySelectorAll('.apt').forEach(b => {
+        const tag = b.querySelector('.tag'), r = RESIDENTS.find(x => x.id === b.dataset.id);
+        tag.classList.toggle('signed', !!SIGNED[r.id]);
+        tag.textContent = SIGNED[r.id] ? '✓ وقّع ' + SIGNED[r.id] : (r.tag || ('موقف ' + r.spots.join(' و ')));
+      });
+      if (window.redrawFacade) redrawFacade();
+    } catch (e) { /* no list: the page works as before */ }
+  };
+}
 </script>
 <script>
 /* ---------- the front (south) face of the building, flat 2D: tap your flat ----------
@@ -589,14 +628,16 @@ show(1);
   const GAR = yOf(FLOORS.length), BOT = GAR + FH * 0.8;           // garage row and the bottom
   const STREET = yOf(3) + FH * 0.32;                              // between the first basement and the ground floor
   const who = id => { const r = RESIDENTS.find(x => x.id === id); return r ? r.name : ''; };
-  let sel = null;
+  let sel = null, badges = '';
 
   function flat(x, y, id, name){
     const on = id && id === sel;
     const fill = !id ? '#e3e6ea' : on ? '#f6c94f' : '#fbf8f1';
     let s = `<g class="${id ? 'fl' : ''}" data-rid="${id || ''}">`;
     s += `<rect x="${x + 3}" y="${y + 3}" width="${LW - 6}" height="${FH - 6}" rx="4" fill="${fill}" stroke="${on ? '#b8860b' : '#8f9aa4'}" stroke-width="${on ? 3 : 1.4}"/>`;
-    for (const k of [0.18, 0.62]) s += `<rect x="${x + LW * k}" y="${y + 10}" width="${LW * 0.2}" height="16" rx="2" fill="${id ? '#8fb0c6' : '#c2c8ce'}" opacity=".7"/>`;
+    const sg = id && SIGNED[id];
+    if (sg) badges += `<g><rect x="${x + LW / 2 - 48}" y="${y + 8}" width="96" height="21" rx="10.5" fill="#1d8a5b"/><text x="${x + LW / 2}" y="${y + 23}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff">✓ وقّع ${sg}</text></g>`;
+    else for (const k of [0.18, 0.62]) s += `<rect x="${x + LW * k}" y="${y + 10}" width="${LW * 0.2}" height="16" rx="2" fill="${id ? '#8fb0c6' : '#c2c8ce'}" opacity=".7"/>`;
     if (id) {
       s += `<text x="${x + LW / 2}" y="${y + 46}" text-anchor="middle" font-size="18" font-weight="800" fill="#14212e">${esc(who(id))}</text>`;
       s += `<text x="${x + LW / 2}" y="${y + 64}" text-anchor="middle" font-size="13" fill="#4d5b68">${esc(name)}</text>`;
@@ -607,6 +648,7 @@ show(1);
   }
 
   function draw(){
+    badges = '';
     let s = `<svg viewBox="0 0 ${VW} ${BOT + 34}" direction="ltr" xmlns="http://www.w3.org/2000/svg" font-family='"Tajawal", Tahoma, Arial, sans-serif' role="img" aria-label="الواجهة الأمامية للعمارة">`;
     s += `<rect x="0" y="0" width="${VW}" height="${STREET}" fill="#dceaf4"/>`;                       // sky
     s += `<rect x="0" y="${STREET}" width="${VW}" height="${BOT + 34 - STREET}" fill="#cbb79a"/>`;       // ground
@@ -625,11 +667,13 @@ show(1);
     s += `<text x="${(X1 + VW) / 2}" y="${STREET - 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#3c4853">مستوى</text><text x="${(X1 + VW) / 2}" y="${STREET - 7}" text-anchor="middle" font-size="12" font-weight="700" fill="#3c4853">الشارع</text>`;
     s += `<g><rect x="${MID - 30}" y="${STREET - 76}" width="60" height="20" rx="10" fill="#16455f"/><text x="${MID}" y="${STREET - 62}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">المدخل</text></g>`;
     s += `<text x="${X0 + LW / 2}" y="${BOT + 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#4d3a22">شمال</text><text x="${X1 - LW / 2}" y="${BOT + 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#4d3a22">يمين</text>`;
-    $('facade').innerHTML = s + '</svg>';
+    $('facade').innerHTML = s + badges + '</svg>';
     const r = RESIDENTS.find(x => x.id === sel);
     $('b3pick').classList.toggle('hidden', !r);
     if (r) $('b3pick').textContent = `اخترت: ${r.name} – ${r.apt}. اضغط «التالي» لترى مخطط المواقف.`;
   }
+  window.redrawFacade = draw;
+  if (window.loadSigned) loadSigned();
   $('facade').addEventListener('click', e => {
     const g = e.target.closest('.fl'); if (!g) return;
     const b = document.querySelector(`.apt[data-id="${g.dataset.rid}"]`); if (b) b.click();
