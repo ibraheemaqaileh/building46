@@ -36,6 +36,8 @@
   .spotinfo{margin-top:10px;background:#eaf3f7;border-radius:10px;padding:10px 12px;font-size:1rem;min-height:3.2em}
   .autosend{border-radius:10px;padding:12px 14px;margin:6px 0 10px;font-weight:700;font-size:1.02rem}
   .autosend:empty{display:none}
+  .buydate{display:flex;gap:10px}
+  .buydate select{flex:1;min-height:48px;font:inherit;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:inherit}
   .autosend.wait{background:#eaf3f7;color:#16455f}
   .autosend.ok{background:#e3f4ea;color:#1b6b3d}
   .autosend.bad{background:#fdecea;color:#a3261b}
@@ -117,6 +119,12 @@
       <p class="hint">الصورة لا تُنشر في أي مكان، وتُرسل فقط داخل الورقة الموقّعة إلى منظّم التوزيع.</p>
       <label class="fld" for="fullname">الاسم الكامل (كما في الهوية أو جواز السفر)</label>
       <input type="text" id="fullname" autocomplete="name">
+      <div style="height:14px"></div>
+      <label class="fld" for="buymonth">تاريخ شراء الشقة (اختياري)</label>
+      <div class="buydate">
+        <select id="buymonth" aria-label="شهر الشراء"><option value="">الشهر</option></select>
+        <select id="buyyear" aria-label="سنة الشراء"><option value="">السنة</option></select>
+      </div>
       <div style="height:14px"></div>
       <label class="fld">حمّل صورة الهوية الشخصية أو جواز السفر</label>
       <label class="upload" for="idfile">
@@ -323,6 +331,16 @@ function renderSpots(){
 // ID card or passport
 const docName = () => 'صورة الهوية أو جواز السفر';
 
+// optional purchase date: month and year only
+const MONTHS = ['كانون الثاني (1)', 'شباط (2)', 'آذار (3)', 'نيسان (4)', 'أيار (5)', 'حزيران (6)', 'تموز (7)', 'آب (8)', 'أيلول (9)', 'تشرين الأول (10)', 'تشرين الثاني (11)', 'كانون الأول (12)'];
+$('buymonth').innerHTML += MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+{ const now = new Date().getFullYear(); let o = ''; for (let y = now; y >= 1980; y--) o += `<option value="${y}">${y}</option>`; $('buyyear').innerHTML += o; }
+function buyDate(){
+  const m = $('buymonth').value, y = $('buyyear').value;
+  if (!y) return '';
+  return m ? `${MONTHS[m - 1].replace(/\s*\(\d+\)/, '')} ${y}` : `سنة ${y}`;
+}
+
 // ID photo: shrink to 1400px JPEG
 $('idfile').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -424,9 +442,11 @@ async function buildSheet(){
     for (const l of wrap(ctx, declarationText(chosen, name), inner)) { T(l, 25, 500, '#14212e', R); y += 42; }
 
     y += 20;
-    if (real) { ctx.fillStyle = '#f7f9fb'; ctx.fillRect(M, y, inner, 120); }
+    const bd = buyDate();
+    if (real) { ctx.fillStyle = '#f7f9fb'; ctx.fillRect(M, y, inner, bd ? 164 : 120); }
     y += 48; T('الاسم: ' + name, 27, 700, '#14212e', R - 20);
     y += 46; T('الشقة: ' + chosen.apt, 24, 500, '#14212e', R - 20);
+    if (bd) { y += 44; T('تاريخ شراء الشقة: ' + bd, 24, 500, '#14212e', R - 20); }
     y += 50;
 
     // signature (right) and ID (left)
