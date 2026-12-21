@@ -595,7 +595,10 @@ show(1);
       }
       for (const id in first) SIGNED[id] = first[id].getDate() + '/' + (first[id].getMonth() + 1);
       const n = Object.keys(SIGNED).length;
-      $('signcount').textContent = `✓ وقّع ${n} من ${RESIDENTS.length}`;
+      // counted by flat, not by person: some residents own two flats
+      const flats = RESIDENTS.reduce((a, r) => a + r.apt.split('+').length, 0);
+      const done = RESIDENTS.filter(r => SIGNED[r.id]).reduce((a, r) => a + r.apt.split('+').length, 0);
+      $('signcount').textContent = `✓ وقّع ${done} من ${flats} شقق`;
       $('signcount').classList.toggle('hidden', n === 0);
       document.querySelectorAll('.apt').forEach(b => {
         const tag = b.querySelector('.tag'), r = RESIDENTS.find(x => x.id === b.dataset.id);
