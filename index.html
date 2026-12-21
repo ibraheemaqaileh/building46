@@ -589,7 +589,8 @@ show(1);
 /* ---------- the building in light 3D: pick your flat ----------
    South (the entrance) faces the viewer. Standing outside facing the door:
    "يمين" is on your right (east, +x), "شمال" is on your left (west, -x).
-   Floors: 3 basements (-3..-1), ground (0), first (1), second (2). */
+   Floors: the garage on the fourth basement (-4), 3 basements of flats (-3..-1), ground (0), first (1), second (2).
+   The second basement's two flats are not part of this signing: shown without names and not selectable. */
 {
   const box = $('b3d');
   if (!window.THREE || !THREE.OrbitControls) { box.classList.add('hidden'); }
@@ -597,7 +598,7 @@ show(1);
     const W = 14, D = 11, H = 3;               // building width (east-west), depth (north-south), floor height
     const FLATS = [                             // floor, side (+1 east/يمين, -1 west/شمال), resident id, flat name
       [-3, +1, 'b3r', 'التسوية الثالثة – يمين'], [-3, -1, 'b3l', 'التسوية الثالثة – شمال'],
-      [-2, +1, null,  'التسوية الثانية'],        [-2, -1, null,  'التسوية الثانية'],
+      [-2, +1, null,  'التسوية الثانية – يمين'], [-2, -1, null,  'التسوية الثانية – شمال'],
       [-1, +1, 'b1r', 'التسوية الأولى – يمين'],  [-1, -1, 'ibr', 'التسوية الأولى – شمال'],
       [ 0, +1, 'ibr', 'الأرضي – يمين'],          [ 0, -1, 'gl',  'الأرضي – شمال'],
       [ 1, +1, 'f1r', 'الأول – يمين'],           [ 1, -1, 'f1r', 'الأول – شمال'],
@@ -609,7 +610,7 @@ show(1);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
     const controls = new THREE.OrbitControls(camera, canvas);
-    controls.target.set(0, 0, 0);
+    controls.target.set(0, -2, 0);
     controls.enableDamping = true; controls.enablePan = false;
     controls.minPolarAngle = 0.35; controls.maxPolarAngle = 1.75;
     controls.minDistance = 25; controls.maxDistance = 110;
@@ -623,7 +624,7 @@ show(1);
       new THREE.MeshLambertMaterial({ color: 0x9fb48a, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }));
     ground.rotation.x = -Math.PI / 2 + Math.atan(1.5 / D); ground.position.set(0, -0.75, 0); scene.add(ground);
     const street = new THREE.Mesh(new THREE.BoxGeometry(46, 0.2, 6), new THREE.MeshLambertMaterial({ color: 0x8c949c }));
-    street.position.set(0, -1.55 - Math.tan(Math.atan(1.5 / D)) * 10, D / 2 + 11); scene.add(street);
+    street.position.set(0, -1.55 - Math.tan(Math.atan(1.5 / D)) * 10, D / 2 + 11);   // not drawn: it hid the basements
 
     const stone = 0xece5d6, basement = 0xdcd4c3, idle = 0xc9cdd2, gold = 0xf2c14e;
     const flatMeshes = [];
@@ -639,6 +640,11 @@ show(1);
         w.position.set(side * W / 4 + k * 1.6, f * H + H / 2 + 0.15, D / 2 + 0.04); scene.add(w);
       }
     }
+    // the garage: the whole fourth basement
+    const garage = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, H - 0.14, D), new THREE.MeshLambertMaterial({ color: 0xa9b1b9 }));
+    garage.position.set(0, -4 * H + H / 2, 0);
+    garage.add(new THREE.LineSegments(new THREE.EdgesGeometry(garage.geometry), new THREE.LineBasicMaterial({ color: 0x51606d })));
+    scene.add(garage);
     // entrance on the south face, between the first basement and the ground floor
     const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.6, 0.3), new THREE.MeshLambertMaterial({ color: 0x3b2f27 }));
     door.position.set(0, -0.2, D / 2 + 0.1); scene.add(door);
@@ -662,11 +668,12 @@ show(1);
     };
     for (const [f, side, rid, name] of FLATS) {
       const y = f * H + H / 2;
-      if (!rid) { if (side < 0) addLabel(new THREE.Vector3(-W / 2, y, D / 4), new THREE.Vector3(-W / 2 - 6.2, y, D / 4), esc(name), 'plain', null, -1); continue; }
+      if (!rid) { addLabel(new THREE.Vector3(side * W / 2, y, D / 4), new THREE.Vector3(side * (W / 2 + 6.2), y, D / 4), esc(name), 'plain', null, side); continue; }
       addLabel(new THREE.Vector3(side * W / 2, y, D / 4), new THREE.Vector3(side * (W / 2 + 6.2), y, D / 4),
         `<b>${esc(who(rid))}</b><span>${esc(name)}</span>`, '', rid, side);
     }
     addLabel(null, new THREE.Vector3(0, -2.6, D / 2 + 1.2), 'المدخل – جنوب', 'tag');
+    addLabel(null, new THREE.Vector3(0, -4 * H + H / 2, D / 2 + 0.3), 'الكراج – التسوية الرابعة', 'plain');
     addLabel(null, new THREE.Vector3(0, 3 * H + 2.4, -D / 2 + 1.6), 'شمال ↑', 'tag');
 
     let sel = null;
@@ -709,7 +716,7 @@ show(1);
       }
       box.classList.toggle('narrow', narrow);
       const span = narrow ? W + 0.6 : W + 12.4, fw = narrow ? 0.8 : 0.8;
-      const dist = Math.max(span / (2 * t * camera.aspect * fw), 21 / (2 * t * 0.9));
+      const dist = Math.max(span / (2 * t * camera.aspect * fw), 27 / (2 * t * 0.9));
       const dir = narrow ? new THREE.Vector3(0.22, 0.24, 1).normalize() : new THREE.Vector3(0.42, 0.3, 1).normalize();
       camera.position.copy(controls.target).addScaledVector(dir, dist); controls.update(); need = true;
     }
@@ -721,7 +728,7 @@ show(1);
       const w = box.clientWidth, h = box.clientHeight;
       const cx = camera.position.x - controls.target.x, cd = camera.position.distanceTo(controls.target);
       for (const l of labels) {
-        const away = l.side && l.side * cx < -0.3 * cd;            // that side of the building faces away
+        const away = l.side && l.side * cx < -0.55 * cd;            // that side of the building faces away
         l.el.style.display = away ? 'none' : ''; l.line.style.display = away || l.noLine ? 'none' : '';
         if (away) continue;
         v.copy(l.at).project(camera); const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
