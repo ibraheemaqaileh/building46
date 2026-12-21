@@ -32,8 +32,6 @@
   .apt.sel{border-color:var(--brand);background:#eaf3f7;box-shadow:0 0 0 3px rgba(22,69,95,.12)}
   .plan{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
   .plan svg{display:block;width:100%;height:auto}
-  .plan .spot:hover rect:first-child{stroke:#16455f}
-  .spotinfo{margin-top:10px;background:#eaf3f7;border-radius:10px;padding:10px 12px;font-size:1rem;min-height:3.2em}
   .autosend{border-radius:10px;padding:12px 14px;margin:6px 0 10px;font-weight:700;font-size:1.02rem}
   .autosend:empty{display:none}
   .buydate{display:flex;gap:10px}
@@ -41,7 +39,6 @@
   .autosend.wait{background:#eaf3f7;color:#16455f}
   .autosend.ok{background:#e3f4ea;color:#1b6b3d}
   .autosend.bad{background:#fdecea;color:#a3261b}
-  tr.picked td{outline:2px solid #16455f;outline-offset:-2px}
   table{width:100%;border-collapse:collapse;font-size:.95rem}
   th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
   th{color:var(--muted);font-weight:500;font-size:.85rem}
@@ -266,7 +263,7 @@ function planSVG(mine, opts = {}){
   for (const sp of SPOTS) {
     const g = GEO[sp.n]; const isMine = mine.has(sp.n); const isSel = sel === sp.n;
     const fill = isMine ? '#fff1c9' : '#ffffff', stroke = isSel ? '#16455f' : (isMine ? '#d99a1a' : '#9aa7b3');
-    s += `<g class="spot" data-n="${sp.n}" style="cursor:pointer">`;
+    s += `<g class="spot" data-n="${sp.n}">`;
     s += `<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 5 : (isMine ? 4 : 2)}"/>`;
     const stop = g.stop === 't' ? [g.x + 16, g.y + 9, g.w - 32, 7] : g.stop === 'b' ? [g.x + 14, g.y + g.h - 16, g.w - 28, 7] : [g.x + g.w - 16, g.y + 14, 7, g.h - 28];
     s += `<rect x="${stop[0]}" y="${stop[1]}" width="${stop[2]}" height="${stop[3]}" rx="2" fill="#e8c35a"/>`;
@@ -285,23 +282,13 @@ function planSVG(mine, opts = {}){
   return s + `</svg>`;
 }
 
-let selectedSpot = null;
-function spotInfo(n){
-  const sp = SPOTS.find(x => x.n === n); if (!sp) return '';
-  const mine = chosen && chosen.spots.includes(n);
-  return `<b>موقف رقم ${n}</b> – ${sp.where}<br>المخصّص لـ: <b>${sp.owner === '—' ? 'موقف خارجي' : esc(sp.owner)}</b>${mine ? ' <span style="color:#b07a10">(موقفك)</span>' : ''}`;
-}
+// every spot shows its number and owner; the viewer's own spots are in yellow
 function renderMap(){
   const mine = new Set(chosen ? chosen.spots : []);
-  $('mapholder').innerHTML = `<div class="plan">${planSVG(mine, { selected: selectedSpot })}</div><div class="spotinfo" id="spotinfo">${selectedSpot ? spotInfo(selectedSpot) : 'اضغط على أي موقف لترى رقمه واسم صاحبه.'}</div>`;
+  $('mapholder').innerHTML = `<div class="plan">${planSVG(mine)}</div>`;
   $('mapholder').querySelector('svg').removeAttribute('width');
   $('mapholder').querySelector('svg').removeAttribute('height');
 }
-$('mapholder').addEventListener('click', e => {
-  const g = e.target.closest('.spot'); if (!g) return;
-  selectedSpot = +g.dataset.n; renderMap();
-  document.querySelectorAll('#spots tr').forEach(tr => tr.classList.toggle('picked', +tr.firstChild.textContent === selectedSpot));
-});
 
 function svgToImage(svg){
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
