@@ -34,6 +34,11 @@
   .plan svg{display:block;width:100%;height:auto}
   .plan .spot:hover rect:first-child{stroke:#16455f}
   .spotinfo{margin-top:10px;background:#eaf3f7;border-radius:10px;padding:10px 12px;font-size:1rem;min-height:3.2em}
+  .autosend{border-radius:10px;padding:12px 14px;margin:6px 0 10px;font-weight:700;font-size:1.02rem}
+  .autosend:empty{display:none}
+  .autosend.wait{background:#eaf3f7;color:#16455f}
+  .autosend.ok{background:#e3f4ea;color:#1b6b3d}
+  .autosend.bad{background:#fdecea;color:#a3261b}
   tr.picked td{outline:2px solid #16455f;outline-offset:-2px}
   table{width:100%;border-collapse:collapse;font-size:.95rem}
   th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
@@ -141,6 +146,7 @@
   <section data-step="5" class="hidden">
     <div class="card">
       <h2>الورقة الموقّعة جاهزة</h2>
+      <div class="autosend" id="autosend"></div>
       <p class="hint" id="sendhint"></p>
       <img id="sheet" class="sheet" alt="الورقة الموقّعة">
       <div class="sendbtns">
@@ -164,7 +170,9 @@
 /* ================== DATA (edit here) ================== */
 // Organiser's WhatsApp number in international form without + or 00, e.g. 9627XXXXXXXX. Leave '' to hide the chat button.
 const ORGANISER_WHATSAPP = '962799922500';
-const ORGANISER_NAME = 'منظّم التوزيع';
+// Web app address of the organiser's Google Apps Script that e-mails each signed PDF. '' = off.
+const SEND_URL = 'https://script.google.com/macros/s/AKfycbxt_3OuN16q4XnPHUWmA33aiJog1hian7YoW76AS13WAX4X-53zQUvco5dkBtN3roBC/exec';
+const ORGANISER_NAME ='منظّم التوزيع';
 
 const BUILDING = 'العمارة رقم (46) – شارع عطاء الخراساني – خلدا';
 
@@ -467,6 +475,26 @@ async function jpegToPdf(jpegBlob, pxW, pxH){
   return new Blob(parts, { type: 'application/pdf' });
 }
 
+// send the signed PDF straight to the organiser (Google Apps Script on the organiser's own account)
+let sentOk = false;
+async function autoSend(){
+  const box = $('autosend');
+  if (!SEND_URL || !sheetBlob) { box.textContent = ''; return; }
+  box.className = 'autosend wait'; box.textContent = 'جارٍ إرسال الورقة الموقّعة إلى ' + ORGANISER_NAME + '…';
+  try {
+    const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(sheetBlob); });
+    const r = await fetch(SEND_URL, { method: 'POST', body: JSON.stringify({ name: $('fullname').value.trim() || chosen.name, apt: chosen.apt, pdf: b64 }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'failed');
+    sentOk = true;
+    box.className = 'autosend ok'; box.textContent = '✓ تم إرسال الورقة الموقّعة إلى ' + ORGANISER_NAME + '. شكراً لك، لا حاجة لأي خطوة أخرى.';
+  } catch (e) {
+    box.className = 'autosend bad';
+    box.innerHTML = 'تعذّر الإرسال التلقائي. <button type="button" class="btn ghost" id="retry" style="margin-top:8px">أعد المحاولة</button><br>أو أرسل الورقة على واتساب بالأزرار تحت.';
+    $('retry').onclick = autoSend;
+  }
+}
+
 async function makeSheet(){
   $('err').textContent = 'جارٍ تجهيز الورقة…';
   mapImg = await svgToImage(planSVG(new Set(chosen.spots), { print: true, w: 1380, h: 1644 }));
@@ -474,8 +502,9 @@ async function makeSheet(){
   const jpeg = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
   sheetBlob = await jpegToPdf(jpeg, c.width, c.height);
   $('sheet').src = URL.createObjectURL(jpeg);
+  autoSend();
   $('err').textContent = '';
-  $('sendhint').textContent = `اضغط «إرسال على واتساب» واختر محادثة ${ORGANISER_NAME}. راجع الورقة قبل الإرسال.`;
+  $('sendhint').textContent = SEND_URL ? 'تُرسل الورقة تلقائياً. إن أردت، يمكنك أيضاً إرسال نسخة على واتساب أو تنزيلها لنفسك.' : `اضغط «إرسال على واتساب» واختر محادثة ${ORGANISER_NAME}. راجع الورقة قبل الإرسال.`;
   if (ORGANISER_WHATSAPP) {
     $('wachat').href = 'https://wa.me/' + ORGANISER_WHATSAPP + '?text=' + encodeURIComponent('وقّعت على محضر توزيع مواقف العمارة 46 – ' + chosen.apt);
     $('wachat').classList.remove('hidden');
