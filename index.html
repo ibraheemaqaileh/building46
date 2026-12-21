@@ -72,19 +72,9 @@
   .done-msg{background:#e8f6ef;color:#155c3d;border-radius:10px;padding:12px 14px;margin:10px 0;display:none}
   .sendbtns{display:grid;gap:10px;margin-top:12px}
   .hidden{display:none !important}
-  .b3d{position:relative;height:min(64vh,560px);min-height:380px;border-radius:12px;overflow:hidden;background:linear-gradient(#d6e6f1,#eef2f5 70%);margin-bottom:12px;border:1px solid var(--line)}
-  .b3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-  .b3d svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-  #b3labels{position:absolute;inset:0;pointer-events:none}
-  .lbl{position:absolute;transform:translate(-50%,-50%);background:#fff;border:1.5px solid #9aa7b3;border-radius:8px;padding:2px 7px;font-size:11.5px;line-height:1.3;white-space:nowrap;text-align:center;pointer-events:auto;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-  .lbl b{display:block;font-size:12.5px}
-  .lbl span{color:var(--muted)}
-  .lbl.sel{background:#fff1c9;border-color:#d99a1a}
-  .lbl.plain{cursor:default;background:#eef1f4;color:var(--muted);border-style:dashed}
-  .lbl.tag{background:var(--brand);color:#fff;border-color:var(--brand);cursor:default;font-weight:700}
-  .b3hint{position:absolute;inset:auto 0 8px 0;text-align:center;font-size:.8rem;color:var(--muted);pointer-events:none}
-  .b3d.narrow .lbl{font-size:10px;padding:1px 5px;border-radius:6px}
-  .b3d.narrow .lbl b{font-size:11px}
+  .facade{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:0 auto 12px;background:#dceaf4;max-width:520px}
+  .facade svg{display:block;width:100%;height:auto}
+  .facade .fl{cursor:pointer}
   .b3pick{background:#fff4d6;border:1.5px solid #e3b23c;border-radius:10px;padding:10px 12px;font-weight:700;margin:0 0 12px}
 </style>
 </head>
@@ -102,13 +92,8 @@
   <section data-step="1">
     <div class="card">
       <h2>اختر شقتك</h2>
-      <p class="hint">اضغط على شقتك في الرسمة أو من القائمة تحتها، ثم «التالي».</p>
-      <div class="b3d" id="b3d">
-        <canvas id="b3c" aria-label="رسمة ثلاثية الأبعاد للعمارة"></canvas>
-        <svg id="b3lines" aria-hidden="true"></svg>
-        <div id="b3labels"></div>
-        <div class="b3hint">اسحب بإصبعك لتدوير العمارة</div>
-      </div>
+      <p class="hint">اضغط على شقتك في واجهة العمارة أو من القائمة تحتها، ثم «التالي».</p>
+      <div class="facade" id="facade"></div>
       <p class="b3pick hidden" id="b3pick"></p>
       <div class="apts" id="apts"></div>
     </div>
@@ -583,168 +568,74 @@ $('next').addEventListener('click', () => { const m = check(); if (m) { $('err')
 $('prev').addEventListener('click', () => { if (step > 1) show(step - 1); });
 show(1);
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
-/* ---------- the building in light 3D: pick your flat ----------
-   South (the entrance) faces the viewer. Standing outside facing the door:
-   "يمين" is on your right (east, +x), "شمال" is on your left (west, -x).
-   Floors: the garage on the fourth basement (-4), 3 basements of flats (-3..-1), ground (0), first (1), second (2).
+/* ---------- the front (south) face of the building, flat 2D: tap your flat ----------
+   Seen as someone standing in the street facing the entrance: "شمال" flats on the left, "يمين" flats on the right.
+   From the bottom: the garage (fourth basement), basements 3, 2, 1, ground, first, second.
+   The street level is between the first basement and the ground floor, where the entrance is.
    The second basement's two flats are not part of this signing: shown without names and not selectable. */
 {
-  const box = $('b3d');
-  if (!window.THREE || !THREE.OrbitControls) { box.classList.add('hidden'); }
-  else {
-    const W = 14, D = 11, H = 3;               // building width (east-west), depth (north-south), floor height
-    const FLATS = [                             // floor, side (+1 east/يمين, -1 west/شمال), resident id, flat name
-      [-3, +1, 'b3r', 'التسوية الثالثة – يمين'], [-3, -1, 'b3l', 'التسوية الثالثة – شمال'],
-      [-2, +1, null,  'التسوية الثانية – يمين'], [-2, -1, null,  'التسوية الثانية – شمال'],
-      [-1, +1, 'b1r', 'التسوية الأولى – يمين'],  [-1, -1, 'ibr', 'التسوية الأولى – شمال'],
-      [ 0, +1, 'ibr', 'الأرضي – يمين'],          [ 0, -1, 'gl',  'الأرضي – شمال'],
-      [ 1, +1, 'f1r', 'الأول – يمين'],           [ 1, -1, 'f1r', 'الأول – شمال'],
-      [ 2, +1, 'f2r', 'الثاني – يمين'],          [ 2, -1, 'f2l', 'الثاني – شمال'],
-    ];
-    const canvas = $('b3c');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
-    const controls = new THREE.OrbitControls(camera, canvas);
-    controls.target.set(0, -2, 0);
-    controls.enableDamping = true; controls.enablePan = false;
-    controls.minPolarAngle = 0.35; controls.maxPolarAngle = 1.75;
-    controls.minDistance = 25; controls.maxDistance = 110;
-    controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25;   // keep the entrance side in view
+  const FLOORS = [   // top to bottom: [left (شمال) id, left name, right (يمين) id, right name]
+    ['f2l', 'الثاني – شمال',          'f2r', 'الثاني – يمين'],
+    ['f1r', 'الأول – شمال',           'f1r', 'الأول – يمين'],
+    ['gl',  'الأرضي – شمال',          'ibr', 'الأرضي – يمين'],
+    ['ibr', 'التسوية الأولى – شمال',  'b1r', 'التسوية الأولى – يمين'],
+    [null,  'التسوية الثانية – شمال', null,  'التسوية الثانية – يمين'],
+    ['b3l', 'التسوية الثالثة – شمال', 'b3r', 'التسوية الثالثة – يمين'],
+  ];
+  const X0 = 22, X1 = 378, CW = 40, FH = 74, TOP = 60, VW = 452;          // building edges, stair core width, floor height
+  const MID = (X0 + X1) / 2, LW = MID - CW / 2 - X0;             // width of one flat
+  const yOf = i => TOP + i * FH;                                  // top of floor row i (0 = second floor)
+  const GAR = yOf(FLOORS.length), BOT = GAR + FH * 0.8;           // garage row and the bottom
+  const STREET = yOf(3) + FH * 0.32;                              // between the first basement and the ground floor
+  const who = id => { const r = RESIDENTS.find(x => x.id === id); return r ? r.name : ''; };
+  let sel = null;
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xb7c3cc, 0.85));
-    const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(18, 30, 26); scene.add(sun);
-
-    // sloping ground: level with the ground floor on the north side, about half a floor lower at the southern entrance
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(46, 40),
-      new THREE.MeshLambertMaterial({ color: 0x9fb48a, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }));
-    ground.rotation.x = -Math.PI / 2 + Math.atan(1.5 / D); ground.position.set(0, -0.75, 0); scene.add(ground);
-    const street = new THREE.Mesh(new THREE.BoxGeometry(46, 0.2, 6), new THREE.MeshLambertMaterial({ color: 0x8c949c }));
-    street.position.set(0, -1.55 - Math.tan(Math.atan(1.5 / D)) * 10, D / 2 + 11);   // not drawn: it hid the basements
-
-    const stone = 0xece5d6, basement = 0xdcd4c3, idle = 0xc9cdd2, gold = 0xf2c14e;
-    const flatMeshes = [];
-    for (const [f, side, rid, name] of FLATS) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(W / 2 - 0.12, H - 0.14, D),
-        new THREE.MeshLambertMaterial({ color: rid ? (f < 0 ? basement : stone) : idle }));
-      m.position.set(side * W / 4, f * H + H / 2, 0);
-      m.userData = { rid, base: m.material.color.getHex() };
-      const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x51606d }));
-      m.add(e); scene.add(m); flatMeshes.push(m);
-      if (f >= -1) for (const k of [-1, 1]) {            // two windows on the south face
-        const w = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.3, 0.08), new THREE.MeshLambertMaterial({ color: 0x5f7f97 }));
-        w.position.set(side * W / 4 + k * 1.6, f * H + H / 2 + 0.15, D / 2 + 0.04); scene.add(w);
-      }
+  function flat(x, y, id, name){
+    const on = id && id === sel;
+    const fill = !id ? '#e3e6ea' : on ? '#f6c94f' : '#fbf8f1';
+    let s = `<g class="${id ? 'fl' : ''}" data-rid="${id || ''}">`;
+    s += `<rect x="${x + 3}" y="${y + 3}" width="${LW - 6}" height="${FH - 6}" rx="4" fill="${fill}" stroke="${on ? '#b8860b' : '#8f9aa4'}" stroke-width="${on ? 3 : 1.4}"/>`;
+    for (const k of [0.18, 0.62]) s += `<rect x="${x + LW * k}" y="${y + 10}" width="${LW * 0.2}" height="16" rx="2" fill="${id ? '#8fb0c6' : '#c2c8ce'}" opacity=".7"/>`;
+    if (id) {
+      s += `<text x="${x + LW / 2}" y="${y + 46}" text-anchor="middle" font-size="18" font-weight="800" fill="#14212e">${esc(who(id))}</text>`;
+      s += `<text x="${x + LW / 2}" y="${y + 64}" text-anchor="middle" font-size="13" fill="#4d5b68">${esc(name)}</text>`;
+    } else {
+      s += `<text x="${x + LW / 2}" y="${y + 52}" text-anchor="middle" font-size="13" fill="#7b8792">${esc(name)}</text>`;
     }
-    // the garage: the whole fourth basement
-    const garage = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, H - 0.14, D), new THREE.MeshLambertMaterial({ color: 0xa9b1b9 }));
-    garage.position.set(0, -4 * H + H / 2, 0);
-    garage.add(new THREE.LineSegments(new THREE.EdgesGeometry(garage.geometry), new THREE.LineBasicMaterial({ color: 0x51606d })));
-    scene.add(garage);
-    // entrance on the south face, between the first basement and the ground floor
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.6, 0.3), new THREE.MeshLambertMaterial({ color: 0x3b2f27 }));
-    door.position.set(0, -0.2, D / 2 + 0.1); scene.add(door);
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(3, 0.15, 1.2), new THREE.MeshLambertMaterial({ color: 0x8a9299 }));
-    canopy.position.set(0, 1.2, D / 2 + 0.6); scene.add(canopy);
-    // north arrow on the ground behind the building
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.4, 16), new THREE.MeshLambertMaterial({ color: 0x16455f }));
-    arrow.rotation.x = -Math.PI / 2; arrow.position.set(0, 3 * H + 0.6, -D / 2 + 1.6); scene.add(arrow);
-
-    // labels: an arrow from each flat to a box with the flat and its owner
-    const who = id => { const r = RESIDENTS.find(x => x.id === id); return r ? r.name : ''; };
-    const labels = [];
-    const addLabel = (anchor, at, html, cls, rid, side = 0) => {
-      const el = document.createElement('div'); el.className = 'lbl' + (cls ? ' ' + cls : ''); el.innerHTML = html;
-      if (rid) el.addEventListener('click', () => pick(rid));
-      $('b3labels').appendChild(el);
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('stroke', '#51606d'); line.setAttribute('stroke-width', '1.4');
-      if (anchor) $('b3lines').appendChild(line);
-      labels.push({ el, line, anchor, at, rid, side });
-    };
-    for (const [f, side, rid, name] of FLATS) {
-      const y = f * H + H / 2;
-      if (!rid) { addLabel(new THREE.Vector3(side * W / 2, y, D / 4), new THREE.Vector3(side * (W / 2 + 6.2), y, D / 4), esc(name), 'plain', null, side); continue; }
-      addLabel(new THREE.Vector3(side * W / 2, y, D / 4), new THREE.Vector3(side * (W / 2 + 6.2), y, D / 4),
-        `<b>${esc(who(rid))}</b><span>${esc(name)}</span>`, '', rid, side);
-    }
-    addLabel(null, new THREE.Vector3(0, -2.6, D / 2 + 1.2), 'المدخل – جنوب', 'tag');
-    addLabel(null, new THREE.Vector3(0, -4 * H + H / 2, D / 2 + 0.3), 'الكراج – التسوية الرابعة', 'plain');
-    addLabel(null, new THREE.Vector3(0, 3 * H + 2.4, -D / 2 + 1.6), 'شمال ↑', 'tag');
-
-    let sel = null;
-    function paint(){
-      for (const m of flatMeshes) m.material.color.setHex(m.userData.rid && m.userData.rid === sel ? gold : m.userData.base);
-      for (const l of labels) l.el.classList.toggle('sel', !!l.rid && l.rid === sel);
-      const r = RESIDENTS.find(x => x.id === sel);
-      $('b3pick').classList.toggle('hidden', !r);
-      if (r) $('b3pick').textContent = `اخترت: ${r.name} – ${r.apt}. اضغط «التالي» لترى مخطط المواقف.`;
-      need = true;
-    }
-    function pick(rid){
-      const b = document.querySelector(`.apt[data-id="${rid}"]`); if (b) b.click();
-    }
-    $('apts').addEventListener('click', () => setTimeout(() => { sel = chosen ? chosen.id : null; paint(); }, 0));
-
-    // tap a flat (a short tap, not a drag)
-    const ray = new THREE.Raycaster(), p = new THREE.Vector2(); let down = null;
-    canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
-    canvas.addEventListener('pointerup', e => {
-      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
-      const r = canvas.getBoundingClientRect();
-      p.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-      ray.setFromCamera(p, camera);
-      const hit = ray.intersectObjects(flatMeshes, false)[0];
-      if (hit && hit.object.userData.rid) pick(hit.object.userData.rid);
-    });
-
-    // size and camera fit
-    let need = true;
-    function fit(){
-      const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
-      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-      $('b3lines').setAttribute('viewBox', `0 0 ${w} ${h}`);
-      const t = Math.tan(camera.fov * Math.PI / 360), narrow = w < 560;
-      // phone: the name box sits on the flat itself; wider screens: beside the building with an arrow
-      for (const l of labels) if (l.side && l.anchor) {
-        if (narrow) l.at.set(l.side * W / 4, l.anchor.y, D / 2 + 0.3); else l.at.set(l.side * (W / 2 + 6.2), l.anchor.y, D / 4);
-        l.noLine = narrow;
-      }
-      box.classList.toggle('narrow', narrow);
-      const span = narrow ? W + 0.6 : W + 12.4, fw = narrow ? 0.8 : 0.8;
-      const dist = Math.max(span / (2 * t * camera.aspect * fw), 27 / (2 * t * 0.9));
-      const dir = narrow ? new THREE.Vector3(0.22, 0.24, 1).normalize() : new THREE.Vector3(0.42, 0.3, 1).normalize();
-      camera.position.copy(controls.target).addScaledVector(dir, dist); controls.update(); need = true;
-    }
-    new ResizeObserver(fit).observe(box);
-    controls.addEventListener('change', () => { need = true; });
-
-    const v = new THREE.Vector3();
-    function place(){
-      const w = box.clientWidth, h = box.clientHeight;
-      const cx = camera.position.x - controls.target.x, cd = camera.position.distanceTo(controls.target);
-      for (const l of labels) {
-        const away = l.side && l.side * cx < -0.55 * cd;            // that side of the building faces away
-        l.el.style.display = away ? 'none' : ''; l.line.style.display = away || l.noLine ? 'none' : '';
-        if (away) continue;
-        v.copy(l.at).project(camera); const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
-        l.el.style.left = x + 'px'; l.el.style.top = y + 'px';
-        if (l.anchor) { v.copy(l.anchor).project(camera); l.line.setAttribute('x1', (v.x + 1) / 2 * w); l.line.setAttribute('y1', (1 - v.y) / 2 * h); l.line.setAttribute('x2', x); l.line.setAttribute('y2', y); }
-      }
-    }
-    (function loop(){
-      requestAnimationFrame(loop);
-      if (step !== 1) return;
-      if (controls.update()) need = true;
-      if (!need) return;
-      renderer.render(scene, camera); place(); need = false;
-    })();
-    paint();
+    return s + '</g>';
   }
+
+  function draw(){
+    let s = `<svg viewBox="0 0 ${VW} ${BOT + 34}" direction="ltr" xmlns="http://www.w3.org/2000/svg" font-family='"Tajawal", Tahoma, Arial, sans-serif' role="img" aria-label="الواجهة الأمامية للعمارة">`;
+    s += `<rect x="0" y="0" width="${VW}" height="${STREET}" fill="#dceaf4"/>`;                       // sky
+    s += `<rect x="0" y="${STREET}" width="${VW}" height="${BOT + 34 - STREET}" fill="#cbb79a"/>`;       // ground
+    s += `<rect x="${X0 - 4}" y="${TOP - 12}" width="${X1 - X0 + 8}" height="12" rx="2" fill="#c9c1b0"/>`;  // roof
+    s += `<rect x="${X0}" y="${TOP}" width="${X1 - X0}" height="${BOT - TOP}" fill="#efe9dc" stroke="#6f7b86" stroke-width="2"/>`;
+    s += `<rect x="${MID - CW / 2}" y="${TOP}" width="${CW}" height="${GAR - TOP}" fill="#e4ddcd"/>`;      // stair core
+    FLOORS.forEach((f, i) => { const y = yOf(i); s += flat(X0, y, f[0], f[1]) + flat(MID + CW / 2, y, f[2], f[3]); });
+    s += `<rect x="${X0 + 3}" y="${GAR + 3}" width="${X1 - X0 - 6}" height="${FH * 0.8 - 6}" rx="4" fill="#b7bec5" stroke="#8f9aa4"/>`;
+    s += `<text x="${MID}" y="${GAR + FH * 0.48}" text-anchor="middle" font-size="13" font-weight="700" fill="#3c4853">الكراج – التسوية الرابعة</text>`;
+    // everything below the street is underground
+    s += `<rect x="${X0}" y="${STREET}" width="${X1 - X0}" height="${BOT - STREET}" fill="#7a5a32" opacity=".16" pointer-events="none"/>`;
+    // street level and the entrance
+    s += `<rect x="0" y="${STREET}" width="${VW}" height="5" fill="#6b7480"/>`;
+    s += `<rect x="${MID - 17}" y="${STREET - 46}" width="34" height="46" fill="#4a3a2e"/>`;
+    s += `<rect x="${MID - 24}" y="${STREET - 52}" width="48" height="6" rx="1" fill="#7d8790"/>`;
+    s += `<text x="${(X1 + VW) / 2}" y="${STREET - 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#3c4853">مستوى</text><text x="${(X1 + VW) / 2}" y="${STREET - 7}" text-anchor="middle" font-size="12" font-weight="700" fill="#3c4853">الشارع</text>`;
+    s += `<g><rect x="${MID - 30}" y="${STREET - 76}" width="60" height="20" rx="10" fill="#16455f"/><text x="${MID}" y="${STREET - 62}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">المدخل</text></g>`;
+    s += `<text x="${X0 + LW / 2}" y="${BOT + 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#4d3a22">شمال</text><text x="${X1 - LW / 2}" y="${BOT + 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#4d3a22">يمين</text>`;
+    $('facade').innerHTML = s + '</svg>';
+    const r = RESIDENTS.find(x => x.id === sel);
+    $('b3pick').classList.toggle('hidden', !r);
+    if (r) $('b3pick').textContent = `اخترت: ${r.name} – ${r.apt}. اضغط «التالي» لترى مخطط المواقف.`;
+  }
+  $('facade').addEventListener('click', e => {
+    const g = e.target.closest('.fl'); if (!g) return;
+    const b = document.querySelector(`.apt[data-id="${g.dataset.rid}"]`); if (b) b.click();
+  });
+  $('apts').addEventListener('click', () => setTimeout(() => { sel = chosen ? chosen.id : null; draw(); }, 0));
+  draw();
 }
 </script>
 </body>
